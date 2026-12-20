@@ -51,7 +51,15 @@ impl Matrix {
         Some(Matrix::new(self.rows, rhs.cols, data))
     }
     pub fn transpose(&self) -> Matrix {
-        todo!("Tukarkan baris dengan kolom.")
+        // Hasil transpos berukuran cols x rows.
+        let mut data = vec![0.0; self.rows * self.cols];
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                // Entri baris i kolom j pindah ke baris j kolom i.
+                data[j * self.rows + i] = self.get(i, j);
+            }
+        }
+        Matrix::new(self.cols, self.rows, data)
     }
     pub fn det_obe(&self) -> Option<f64> {
         // 1. Determinan hanya ada untuk matriks persegi
@@ -188,7 +196,59 @@ impl Matrix {
         Some(Matrix::new(n, n, inv_data))
     }
     pub fn rank_and_nullity(&self) -> (usize, usize) {
-        todo!("Tentukan rank dan dimensi kernel.")
+        // Rank = banyak kolom pivot. Nulitas = banyak kolom bebas.
+        let (_, pivots) = self.rref();
+        let rank = pivots.len();
+        (rank, self.cols - rank)
+    }
+
+    /// Bentuk eselon baris tereduksi (RREF) dengan pivoting parsial,
+    /// beserta daftar kolom pivot. Dipakai rank_and_nullity dan solve_spl_homogen.
+    fn rref(&self) -> (Matrix, Vec<usize>) {
+        let mut m = self.clone();
+        let mut pivots = Vec::new();
+        let mut row = 0;
+        for col in 0..self.cols {
+            if row == self.rows {
+                break;
+            }
+            // Cari baris dengan nilai mutlak terbesar di kolom ini.
+            let mut p = row;
+            for i in (row + 1)..self.rows {
+                if m.get(i, col).abs() > m.get(p, col).abs() {
+                    p = i;
+                }
+            }
+            // Kolom ini tidak punya pivot, jadi variabelnya bebas.
+            if m.get(p, col).abs() < EPS {
+                continue;
+            }
+            if p != row {
+                for c in 0..self.cols {
+                    let temp = m.get(row, c);
+                    m.set(row, c, m.get(p, c));
+                    m.set(p, c, temp);
+                }
+            }
+            // Jadikan pivot bernilai 1.
+            let pivot = m.get(row, col);
+            for c in 0..self.cols {
+                m.set(row, c, m.get(row, c) / pivot);
+            }
+            // Nolkan kolom pivot di semua baris lain.
+            for i in 0..self.rows {
+                if i == row {
+                    continue;
+                }
+                let factor = m.get(i, col);
+                for c in 0..self.cols {
+                    m.set(i, c, m.get(i, c) - factor * m.get(row, c));
+                }
+            }
+            pivots.push(col);
+            row += 1;
+        }
+        (m, pivots)
     }
 }
 
@@ -281,11 +341,28 @@ pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
 
     NonHomogenSolution::Unique(x)
 }
-pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
-    todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
+pub fn solve_spl_homogen(a: &Matrix) -> HomogenSolution {
+    let (r, pivots) = a.rref();
+    // Tanpa kolom bebas (rank = banyak kolom), solusinya hanya x = 0.
+    let Some(free) = (0..a.cols).find(|c| !pivots.contains(c)) else {
+        return HomogenSolution::TrivialOnly;
+    };
+    // Pilih variabel bebas pertama = 1, variabel bebas lain = 0.
+    // Baris pivot ke-i di RREF berbunyi x_pivot + r[i][free] * x_free = 0.
+    let mut v = vec![0.0; a.cols];
+    v[free] = 1.0;
+    for (i, &p) in pivots.iter().enumerate() {
+        v[p] = -r.get(i, free);
+    }
+    HomogenSolution::NonTrivial(v)
 }
-pub fn cross_product_3d(_a: [f64; 3], _b: [f64; 3]) -> [f64; 3] {
-    todo!("Hitung hasil kali silang dengan kaidah tangan kanan.")
+pub fn cross_product_3d(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    // Determinan [[i, j, k], [a1, a2, a3], [b1, b2, b3]] dengan ekspansi baris pertama.
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 #[cfg(test)]
