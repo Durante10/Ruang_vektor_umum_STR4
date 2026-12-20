@@ -192,7 +192,7 @@ impl Matrix {
     }
 }
 
-pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
+pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
     let m = a.rows;
     let n = a.cols;
     assert_eq!(b.len(), m, "Panjang vektor b harus sama dengan jumlah baris matriks A");
