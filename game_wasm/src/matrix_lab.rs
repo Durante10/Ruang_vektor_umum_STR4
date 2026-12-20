@@ -193,7 +193,93 @@ impl Matrix {
 }
 
 pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
-    todo!("Bedakan solusi unik, tak hingga, dan sistem tidak konsisten.")
+    let m = a.rows;
+    let n = a.cols;
+    assert_eq!(b.len(), m, "Panjang vektor b harus sama dengan jumlah baris matriks A");
+
+    // 1. Bangun matriks augmented [A | b] berukuran m x (n + 1)
+    let mut aug = Matrix::new(m, n + 1, vec![0.0; m * (n + 1)]);
+    for i in 0..m {
+        for j in 0..n {
+            aug.set(i, j, a.get(i, j));
+        }
+        aug.set(i, n, b[i]);
+    }
+
+    // 2. Eliminasi Gauss-Jordan (menuju RREF) dengan pivoting parsial
+    let mut pivot_row = 0;
+
+    for col in 0..n {
+        if pivot_row == m {
+            break;
+        }
+
+        // Cari baris p dengan nilai mutlak terbesar di kolom `col`
+        let mut p = pivot_row;
+        let mut max_val = aug.get(p, col).abs();
+        for i in (pivot_row + 1)..m {
+            let val = aug.get(i, col).abs();
+            if val > max_val {
+                max_val = val;
+                p = i;
+            }
+        }
+
+        // Jika seluruh kolom di bawah ~ 0, lewati (bukan kolom pivot / variabel bebas)
+        if max_val < EPS {
+            continue;
+        }
+
+        // Tukar baris pivot_row dengan baris p
+        if p != pivot_row {
+            for c in col..=n {
+                let temp = aug.get(pivot_row, c);
+                aug.set(pivot_row, c, aug.get(p, c));
+                aug.set(p, c, temp);
+            }
+        }
+
+        // Normalisasi baris pivot agar elemen pivot bernilai 1.0
+        let pivot = aug.get(pivot_row, col);
+        for c in col..=n {
+            let baru = aug.get(pivot_row, c) / pivot;
+            aug.set(pivot_row, c, baru);
+        }
+
+        // Eliminasi semua baris lain (di atas maupun di bawah pivot)
+        for i in 0..m {
+            if i == pivot_row {
+                continue;
+            }
+            let faktor = aug.get(i, col);
+            for c in col..=n {
+                let baru = aug.get(i, c) - faktor * aug.get(pivot_row, c);
+                aug.set(i, c, baru);
+            }
+        }
+
+        pivot_row += 1;
+    }
+
+    // 3. Cek inkonsistensi: baris di bawah pivot_row seluruh koefisien A-nya sudah 0
+    for i in pivot_row..m {
+        if aug.get(i, n).abs() > EPS {
+            return NonHomogenSolution::Inconsistent;
+        }
+    }
+
+    // 4. Jika jumlah pivot (rank) < jumlah variabel (n), solusi tak hingga
+    if pivot_row < n {
+        return NonHomogenSolution::Infinite;
+    }
+
+    // 5. Solusi unik: langsung baca dari kolom paling kanan (RHS)
+    let mut x = vec![0.0; n];
+    for i in 0..n {
+        x[i] = aug.get(i, n);
+    }
+
+    NonHomogenSolution::Unique(x)
 }
 pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
     todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
